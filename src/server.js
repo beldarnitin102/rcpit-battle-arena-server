@@ -9,25 +9,39 @@ import connectDatabase from "./config/database.js";
 import teamRoutes from "./routes/teamRoutes.js";
 import matchRoutes from "./routes/matchRoutes.js";
 import { registerGameSockets } from "./sockets/gameSocket.js";
+import organizerRoutes from "./routes/organizerRoutes.js";
 
 dotenv.config();
 
 const app = express();
 const httpServer = http.createServer(app);
 
-// Middleware
-app.use(
-  cors({
-    origin: process.env.CLIENT_URL,
-    methods: ["GET", "POST"],
-  })
-);
+// CORS configuration
+const allowedOrigins = (
+  process.env.CLIENT_URLS || "http://localhost:5173"
+)
+  .split(",")
+  .map((origin) => origin.trim());
 
+const corsOptions = {
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+
+    return callback(new Error(`CORS blocked for origin: ${origin}`));
+  },
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  credentials: true,
+};
+
+app.use(cors(corsOptions));
 app.use(express.json());
 
 // API routes
 app.use("/api/teams", teamRoutes);
 app.use("/api/matches", matchRoutes);
+app.use("/api/organizer", organizerRoutes);
 
 // Health check
 app.get("/", (req, res) => {
@@ -39,10 +53,7 @@ app.get("/", (req, res) => {
 
 // Socket.IO server
 const io = new Server(httpServer, {
-  cors: {
-    origin: process.env.CLIENT_URL,
-    methods: ["GET", "POST"],
-  },
+  cors: corsOptions,
 });
 
 // Register multiplayer socket handlers
@@ -58,6 +69,7 @@ const startServer = async () => {
     httpServer.listen(PORT, () => {
       console.log(`Game server running on port ${PORT}`);
       console.log("Multiplayer socket system initialized!");
+      console.log("Allowed frontend origins:", allowedOrigins);
     });
   } catch (error) {
     console.error("Server startup failed:", error.message);
